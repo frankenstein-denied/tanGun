@@ -67,3 +67,20 @@ small,.muted{color:#c1d8e3}
   .orientation-message span{color:#c1d8e3}
 }
 
+.entry-screen{min-height:100dvh;padding:clamp(18px,5vh,52px) clamp(20px,7vw,100px);display:grid;align-content:center;gap:16px;background:radial-gradient(ellipse at 17% 5%,#284a5d,#111e29 46%,#0a1119 78%)}
+.entry-brand{font-size:clamp(35px,9vw,90px);font-weight:850;letter-spacing:-.1em;line-height:.9}.entry-brand span{color:var(--accent)}
+.entry-card{max-width:660px;padding:clamp(15px,3vw,27px);border:1px solid var(--edge);border-radius:18px;background:#111f2be8;box-shadow:0 22px 60px #0004}
+.entry-card h1{margin:0 0 12px;font-size:clamp(23px,4vw,38px);letter-spacing:-.045em}
+.entry-home button{width:min(240px,100%);margin:0 8px 6px 0}.entry-home p:empty{display:none}
+.primary-action{background:#8debfa;color:#102631;border-color:#8debfa}.primary-action:hover,.primary-action:focus-visible{background:#bdf6ff;color:#102631}
+.back-action{float:right;min-height:32px}
+.create-controls,.room-list,.lobby-summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.create-controls input{flex:1;min-width:140px}.room-list button{text-align:left}
+.lobby-summary{color:var(--accent);justify-content:space-between}
+.lobby-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:9px}
+.lobby-fields label{display:grid;gap:4px;font-size:12px;color:#c1d8e3}.lobby-fields input,.lobby-fields select{width:100%;min-width:0}
+.entry-lobby .roster{display:grid;gap:4px;list-style:none;padding:0;max-height:32vh;overflow:auto}
+.entry-lobby .roster li{padding:6px 8px;border-radius:5px;background:#1b303f;font-size:12px}.credits{font-size:12px}
+.game-shell:not([data-view="home"]) .entry-home,.game-shell:not([data-view="directory"]) .entry-directory,.game-shell:not([data-view="lobby"]) .entry-lobby,.game-shell:not([data-view="match"]) .arena,.game-shell[data-view="match"] .entry-screen{display:none}
+@media(orientation:portrait){.game-shell:not([data-view="match"]) .orientation-message{display:none}}
+

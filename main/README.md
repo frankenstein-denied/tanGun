@@ -1,0 +1,20 @@
+﻿# tanGun
+
+## Local preview
+
+From `main/`, run `npm install` and `npm run dev`. To run the production build locally, use `npm run build` and `npm start`. With no Firebase credentials, a single Next.js process holds the development room directory in memory.
+
+## Vercel
+
+Set the Vercel project root to `main` and leave the Next.js framework preset enabled. The game uses the dynamic `/api/lobbies` route for room discovery and WebRTC signaling.
+
+Create a Firebase Realtime Database with direct client reads and writes denied. The Next.js server accesses it through Firebase Admin. Configure these server-only environment variables using `.env.example` as the template.
+
+- `FIREBASE_DATABASE_URL` is the Realtime Database URL.
+- `FIREBASE_SERVICE_ACCOUNT_JSON` is the service-account JSON for the Firebase project.
+- `LOBBY_NETWORK_SALT` is a private random value shared by instances of the deployment.
+
+The hosted directory groups rooms by the public network address reported by Vercel. A visible room still needs a direct WebRTC connection between devices. Networks with client isolation, VPNs, or different public egress addresses can prevent discovery or joining. Internet access is required to open the hosted app and pair peers. Firebase carries room metadata and pairing messages. Gameplay and RTT pings travel over the direct data channel. Strict offline room discovery is deferred to the native LAN implementation.
+
+The lobby allows 15 players total. A host can start with two or more connected players. RTT is the elapsed time for a ping and reply over the WebRTC data channel. It excludes camera and rendering delay.
+

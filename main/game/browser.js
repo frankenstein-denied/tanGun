@@ -2,7 +2,7 @@
 const el=id=>document.getElementById(id);
 const guns={Pistol:[10,12,250,1200,3],Revolver:[25,6,600,1800,13],Shotgun:[50,4,850,2400,16],Rifle:[10,45,125,2000,0]};
 const magazine=Object.fromEntries(Object.entries(guns).map(([name,stats])=>[name,stats[1]]));
-let slot='primary',auto=false,hp=100,kills=0,stunnedUntil=0,lastShot=0,reloading=false,trigger,stream;
+let slot='primary',auto=false,lastShot=0,reloading=false,trigger,stream;
 const weapon=()=>el(slot).value;
 const status=msg=>el('status').textContent=msg;
 const ctx=el('map').getContext('2d');
@@ -11,29 +11,11 @@ function draw(){
   el('ammo').textContent=name+' · '+magazine[name]+' / '+guns[name][1];
   el('slot').textContent=slot==='primary'?'Switch to secondary':'Switch to primary';
   el('auto').hidden=name!=='Rifle'; el('auto').textContent='Auto: '+(auto?'on':'off');
-  el('hp').textContent=hp?'TARGET · '+hp+' HP'+(Date.now()<stunnedUntil?' · STUNNED':''):'TARGET DOWN';
-  el('score').textContent='100 HP · '+kills+' eliminations';
-  el('target').classList.toggle('stun',Date.now()<stunnedUntil);
   ctx.clearRect(0,0,110,86);ctx.strokeStyle='#617257';ctx.strokeRect(6,6,98,73);ctx.strokeRect(48,19,36,12);
   ctx.fillStyle='#d2f88a';ctx.beginPath();ctx.moveTo(29,50);ctx.lineTo(23,66);ctx.lineTo(35,66);ctx.fill();
-  if(hp){ctx.fillStyle='#f7a78c';ctx.beginPath();ctx.arc(82,45,5,0,Math.PI*2);ctx.fill();}
+  if(roomStarted)for(const [id,p] of Object.entries(players)){if(id===selfId||!p.hp)continue;ctx.fillStyle=players[selfId]&&protectedTeam(players[selfId],p)?'#a6d79a':'#f7a78c';ctx.beginPath();ctx.arc(p.x*110,p.y*86,4,0,Math.PI*2);ctx.fill();}
 }
-function damage(amount){
-  if(!hp)return;
-  hp=Math.max(0,hp-amount);
-  if(!hp){kills++;setTimeout(()=>{hp=100;stunnedUntil=0;draw();},3000);}
-  draw();
-}
-function fire(){
-  const name=weapon(),[hit,,interval,,recoil]=guns[name];
-  if(reloading||Date.now()-lastShot<interval)return;
-  if(!magazine[name]){status('Magazine empty. Reload to continue.');return;}
-  if(!hp)return;
-  magazine[name]--;lastShot=Date.now();damage(hit);
-  el('aim').style.marginTop=-recoil+'px';
-  setTimeout(()=>el('aim').style.marginTop='0',120);
-  status(hp?name+' hit for '+hit+'.':'Target down. Respawning in 3 seconds.');
-}
+let fire;
 function release(){clearInterval(trigger);trigger=undefined;}
 el('fire').onclick=()=>{if(!auto||weapon()!=='Rifle')fire();};
 el('fire').onkeydown=event=>{if(auto&&weapon()==='Rifle'&&(event.key===' '||event.key==='Enter')){event.preventDefault();if(!event.repeat){fire();trigger=setInterval(fire,125);}}};
@@ -46,20 +28,19 @@ function setSlot(value){release();slot=value;draw();}
 el('slot').onclick=()=>setSlot(slot==='primary'?'secondary':'primary');
 el('primary').onchange=()=>setSlot('primary');el('secondary').onchange=()=>setSlot('secondary');
 el('auto').onclick=()=>{release();auto=!auto;draw();};
-el('frag').onclick=()=>{el('frag').disabled=true;el('frag').textContent='Frag ×0';status('Frag thrown.');setTimeout(()=>{damage(30);status('Frag detonated.');},2000);};
-el('stun').onclick=()=>{el('stun').disabled=true;el('stun').textContent='Stun ×0';status('Stun thrown.');setTimeout(()=>{if(hp)stunnedUntil=Date.now()+4000;draw();status('Stun detonated.');setTimeout(draw,4000);},1000);};
 function stopCamera() {
   stream?.getTracks().forEach(track => track.stop());
   stream = undefined;
   el('camera').srcObject = null;
   el('camera').hidden = true;
-  el('cam').textContent = 'Enable camera';
+  el('cam').hidden = false;
 }
 
 async function openCamera() {
   if (el('cam').disabled || stream) return;
   if (!navigator.mediaDevices?.getUserMedia) {
-    status('Camera requires a secure connection. Practice is available.');
+    el('cam').hidden = false;
+    status('Camera requires HTTPS or localhost.');
     return;
   }
   el('cam').disabled = true;
@@ -70,28 +51,21 @@ async function openCamera() {
     });
     el('camera').srcObject = stream;
     el('camera').hidden = false;
-    el('cam').textContent = 'Disable camera';
+    el('cam').hidden = true;
     status('Camera active.');
   } catch {
-    status('Tap Enable camera to try again, or continue in practice.');
+    el('cam').hidden = false;
+    status('Tap Enable camera to retry.');
   } finally {
     el('cam').disabled = false;
   }
 }
 
-el('cam').onclick = () => {
-  if (stream) stopCamera();
-  else void openCamera();
-};
+el('cam').onclick = () => void openCamera();
 window.addEventListener('pagehide', stopCamera);
 window.addEventListener('pageshow', event => {
   if (event.persisted) void openCamera();
 });
-let roomCode='';
-el('host').onclick=()=>{roomCode=String(100000+Math.floor(Math.random()*900000));el('room').textContent='Room '+roomCode+' created for this preview. Enter the code to try joining.';};
-el('join').onclick=()=>{el('room').textContent=roomCode&&el('code').value===roomCode?'Joined preview room '+roomCode+'.':'No matching preview room. Create a room and enter its code.';};
-draw();
-
 const extras=document.createElement('style');
 extras.textContent=`
 .arena{cursor:crosshair}.weapon-view{position:absolute;bottom:42px;left:56%;width:30%;max-width:230px;min-width:90px;height:34%;pointer-events:none;filter:drop-shadow(0 7px 8px #000a);transform:rotate(10deg);transform-origin:bottom center}.weapon-view svg{width:100%;height:100%}.aim-mark{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);color:#d2f88a;font-size:30px;pointer-events:none}.grenade-mark{position:absolute;width:68px;height:68px;transform:translate(-50%,-50%);border:2px dashed #d2f88a;border-radius:50%;pointer-events:none}.rounds{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 12px}.rounds i{width:5px;height:13px;background:#d2f88a;border-radius:3px 3px 1px 1px}.rounds .spent{background:#40483a}.lobby-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.lobby-tools textarea{width:100%;min-height:70px;background:#11170f;color:inherit}.roster{padding-left:22px}.roster button{padding:3px 7px;margin:2px 0}.weapon-view.kick{animation:kick .16s}@keyframes kick{50%{translate:0 12px}}.weapon-view.loading{animation:load .65s}@keyframes load{50%{rotate:24deg;translate:0 35px}}
@@ -167,48 +141,30 @@ el('throw').onclick=()=>{
   const kind=grenade, point=aimPoint;
   el(kind).disabled=true;el(kind).textContent=(kind==='frag'?'Frag':'Stun')+' ×0';
   cancelAim();sound('throw');status('Grenade thrown.');
-  if(roomStarted){sendAction({type:kind,point});return;}
-  setTimeout(()=>{
-    sound(kind);
-    if(Math.hypot(point.x-.5,point.y-.55)>.2||!hp){status('Grenade missed.');return;}
-    if(kind==='frag'){damage(30);status('Frag hit for 30.');}
-    else{stunnedUntil=Date.now()+4000;draw();status('Practice target stunned for 4 seconds.');setTimeout(draw,4000);}
-  },kind==='frag'?2000:1000);
-};
-const practiceFire=fire;
-fire=function(){
-  if(grenade)return;
   if(roomStarted){
-    const name=weapon(), [,,interval]=guns[name];
-    if(reloading||Date.now()-lastShot<interval||!magazine[name]||!selectedTarget)return;
-    if(localBlocked()){status('You cannot fire right now.');return;} if(players[selectedTarget] && protectedTeam(players[selfId],players[selectedTarget])){status('Friendly fire is disabled.');return;}
-    magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick'); playMuzzleFlash();sendAction({type:'shot',weapon:name,target:selectedTarget});return;
+    sendAction({type:kind,point});
+    setTimeout(()=>sound(kind),kind==='frag'?2000:1000);
   }
-  const name=weapon(), before=magazine[name];practiceFire();
-  if(magazine[name]<before){sound(name);animateWeapon('kick'); playMuzzleFlash();}
 };
-const roomPanel=document.querySelector('.rooms');
-roomPanel.innerHTML='<div class="lobby-tools"><button id="host">Host on this device</button><button id="guest">Join as guest</button><input id="playerName" placeholder="Player name" maxlength="20" aria-label="Player name"><select id="team" aria-label="Team"><option value="">No team</option><option>Green</option><option>Orange</option></select><button id="invite" hidden>Make guest invite</button><button id="pair" hidden>Use pairing text</button><button id="start" hidden>Start match</button><textarea id="pairing" aria-label="Pairing text" placeholder="Paste pairing text here" hidden></textarea></div><p class="muted" id="room" role="status">For LAN testing, open the mockup on each device first. Exchange the invite and reply text for each guest.</p><ul id="roster" class="roster"></ul>';
-let mode='', roomStarted=false, selectedTarget='', selfId='host', players={}, guestLink, pending;
+
+let mode='', roomStarted=false,  selfId='host', players={}, guestLink;
 const links=new Map();
-let nextPeer=0;
 const roomMessage=message=>el('room').textContent=message;
-function profile(){return {name:el('playerName').value.trim().slice(0,20)||'Player',team:el('team').value};}
 function player(info,index){
-  return {...info,hp:100,stunUntil:0,stunned:false,x:.2+index%5*.15,y:index<5?.43:.68};
+  return {...info,hp:100,stunUntil:0,stunned:false,position:index,x:.19+index%5*.155,y:.30+Math.floor(index/5)*.21};
 }
 function send(channel,message){if(channel?.readyState==='open')channel.send(JSON.stringify(message));}
 function roster(){
   el('roster').replaceChildren(...Object.entries(players).map(([id,p])=>{
-    const item=document.createElement('li'), button=document.createElement('button');
-    button.textContent=p.name+' · '+(p.team||'No team')+' · '+p.hp+' HP'+(p.stunned?' · Stunned':'');
-    button.disabled=!roomStarted||id===selfId||!p.hp;
-    if(selectedTarget===id)button.setAttribute('aria-pressed','true');
-    button.onclick=()=>{selectedTarget=id;roster();status('Aiming at '+p.name+'.');};
-    item.append(button);return item;
+    const item=document.createElement('li');
+    const teamIndex=teams.indexOf(p.team);
+    if(teamIndex>=0)item.style.borderInlineStart='4px solid '+teamColors[teamIndex];
+    item.textContent=p.name+(id==='host'?' (Host)':'')+' · '+(p.team||'No team')+' · '+p.primary+' / '+p.secondary+' · '+p.grenade;
+    item.append(healthBar(p));
+    return item;
   }));
+  el('playerCount').textContent=Object.keys(players).length+'/15 players';
   el('start').disabled=Object.keys(players).length<2||roomStarted;
-  el('invite').disabled=Boolean(pending)||Object.keys(players).length>=10||roomStarted;
   el('team').disabled=roomStarted;
 }
 function sync(){
@@ -224,10 +180,10 @@ function resolveAction(id,action){
   if(action.type==='shot'){
     const target=players[action.target];const stats=guns[action.weapon];
     if(source.stunUntil>Date.now()||!target?.hp||!stats||id===action.target)return;
-    if(protectedTeam(source,target)){status('Friendly fire is disabled.');return;}
+    if(![source.primary,source.secondary].includes(action.weapon)||protectedTeam(source,target))return;
     target.hp=Math.max(0,target.hp-stats[0]);sync();return;
   }
-  if(!['frag','stun'].includes(action.type)||!action.point||!Number.isFinite(action.point.x)||!Number.isFinite(action.point.y))return;
+  if(action.type!==source.grenade||!action.point||!Number.isFinite(action.point.x)||!Number.isFinite(action.point.y))return;
   const used=source.used??(source.used={});if(used[action.type])return;used[action.type]=true;
   setTimeout(()=>{
     for(const [targetId,target] of Object.entries(players)){
@@ -240,31 +196,35 @@ function resolveAction(id,action){
 function attach(peer,id){
   peer.channel.onopen=()=>{
     if(mode==='host'){
-      if(pending===peer)pending=null;
-      if(roomStarted||Object.keys(players).length>=10){peer.pc.close();roster();return;}
-      links.set(id,peer);players[id]=player({name:'Guest',team:''},Object.keys(players).length);
-      send(peer.channel,{type:'welcome',id});sync();roomMessage('Guest connected. Host can start with 2–10 players.');
-    }else{
-      send(peer.channel,{type:'profile',...profile()});roomMessage('Connected. Choose a team and wait for the host.');
-    }
-    el('pairing').hidden=true;el('pair').hidden=true;
+      connecting.delete(id);
+      if(roomStarted||Object.keys(players).length>=15){peer.pc.close();return;}
+      const occupied=new Set(Object.values(players).map(player=>player.position));
+      const position=Array.from({length:15},(_,index)=>index).find(index=>!occupied.has(index));
+      links.set(id,peer);players[id]=player(normalizeProfile({}),position);
+      send(peer.channel,{type:'welcome',id});sync();roomMessage('Choose your loadout, then start when ready.');
+    }else send(peer.channel,{type:'profile',...profile()});
+    send(peer.channel,{type:'ping',at:performance.now()});
   };
   peer.channel.onmessage=event=>{
     let message;try{message=JSON.parse(event.data);}catch{return;}
-    if(!message||typeof message!=='object')return;
+    if(!message||typeof message!=='object'||latency(peer,message))return;
     if(mode==='host'){
       if(message.type==='profile'&&!roomStarted&&players[id]){
-        players[id].name=typeof message.name==='string'?message.name.slice(0,20)||'Guest':'Guest';
-        players[id].team=['Green','Orange'].includes(message.team)?message.team:'';sync();
+        Object.assign(players[id],normalizeProfile(message));sync();
       }else resolveAction(id,message);
     }else if(message.type==='welcome'){selfId=message.id;}
-    else if(message.type==='state'){players=message.players;roomStarted=message.started;roster();}
+    else if(message.type==='state'){
+      const wasStarted=roomStarted;players=message.players;roomStarted=message.started;roster();
+      if(roomStarted&&!wasStarted)enterMatch();
+    }
   };
   peer.channel.onclose=()=>{
-    if(mode==='host'){links.delete(id);delete players[id];sync();}
-    else{roomStarted=false;players={};roster();roomMessage('Host disconnected. Reload to join another room.');}
+    rtts.delete(peer);
+    if(mode==='host'){connecting.delete(id);links.delete(id);delete players[id];sync();}
+    else if(mode==='guest'){roomStarted=false;players={};mode='';showDirectory();el('directoryStatus').textContent='Host disconnected.';}
   };
 }
+
 function localDescription(pc){
   return new Promise(resolve=>{
     if(pc.iceGatheringState==='complete'){resolve(pc.localDescription);return;}
@@ -273,42 +233,172 @@ function localDescription(pc){
     const timer=setTimeout(done,4000);pc.addEventListener('icegatheringstatechange',check);
   });
 }
-function setupLobby(role){
-  mode=role;el('host').disabled=true;el('guest').disabled=true;
-  if(role==='host'){players.host=player(profile(),0);el('invite').hidden=false;el('start').hidden=false;roomMessage('Make an invite for the first guest.');roster();}
-  else{el('pair').hidden=false;el('pairing').hidden=false;roomMessage('Paste the host invite, then share the generated reply with the host.');}
+const teams = ['Crimson','Orange','Gold','Lime','Green','Mint','Teal','Cyan','Sky','Blue','Indigo','Violet','Magenta','Pink','Slate'];
+const teamColors = ['#ed5358','#ff9c46','#eed65e','#afde55','#4cd66d','#76efc0','#43baa9','#52e7f6','#6fbeff','#6089ff','#8e83ff','#b589f3','#f380e8','#ff9cb4','#a5b4c5'];
+const landing=document.querySelector('.game-shell');
+const teamSelect=el('team');
+teams.forEach((team,index)=>{
+  const option=new Option(team,team);option.style.color=teamColors[index];teamSelect.append(option);
+});
+
+function lobbyView(view) { landing.dataset.view=view; }
+function profile() {
+  return {
+    name:el('playerName').value.trim().slice(0,20)||'Player',
+    team:teamSelect.value, primary:el('primary').value, secondary:el('secondary').value,
+    grenade:el('grenadeChoice').value,
+  };
 }
-el('host').onclick=()=>setupLobby('host');el('guest').onclick=()=>setupLobby('guest');
-el('invite').onclick=async()=>{
-  const pc=new RTCPeerConnection({iceServers:[]}); const id='guest-'+(++nextPeer);
-  pending={pc,channel:pc.createDataChannel('tanGun')};attach(pending,id);roster();
+function normalizeProfile(input){
+  return {
+    name:typeof input.name==='string'?input.name.trim().slice(0,20)||'Guest':'Guest',
+    team:teams.includes(input.team)?input.team:'',
+    primary:input.primary==='Rifle'?'Rifle':'Shotgun',
+    secondary:input.secondary==='Revolver'?'Revolver':'Pistol',
+    grenade:input.grenade==='stun'?'stun':'frag',
+  };
+}
+function enterMatch() {
+  const own=players[selfId];if(!own)return;
+  el('primary').value=own.primary;
+  el('secondary').value=own.secondary;
+  el('frag').hidden=own.grenade!=='frag';
+  el('stun').hidden=own.grenade!=='stun';
+  lobbyView('match');
+  draw();
+}
+let hostedRoom, joinedRoom, catalogTimer, hostTimer;
+const connecting=new Set();
+const rtts=new Map();
+const pingTimer=setInterval(()=>{
+  if(mode==='host')for(const peer of links.values())send(peer.channel,{type:'ping',at:performance.now()});
+  if(mode==='guest')send(guestLink?.channel,{type:'ping',at:performance.now()});
+},2000);
+function latency(peer,message) {
+  if(message.type==='ping'&&Number.isFinite(message.at)){send(peer.channel,{type:'pong',at:message.at});return true;}
+  if(message.type!=='pong'||!Number.isFinite(message.at))return false;
+  const elapsed=performance.now()-message.at;
+  if(elapsed>=0&&elapsed<10000){
+    rtts.set(peer,elapsed);
+    const samples=[...rtts.values()];
+    const result=Math.round(Math.max(...samples));
+    for(const id of ['lobbyLatency','matchLatency'])el(id).textContent='RTT '+result+' ms';
+  }
+  return true;
+}
+async function signaling(data) {
+  const response=await fetch('/api/lobbies',data?{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),
+  }:{cache:'no-store'});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Room service unavailable.');
+  return result;
+}
+function listRooms(available){
+  el('roomList').replaceChildren(...available.map(room=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=room.name+' · '+room.count+'/15';
+    button.disabled=room.count>=15;
+    button.onclick=()=>void joinRoom(room);
+    return button;
+  }));
+  el('directoryStatus').textContent=available.length?'Choose a room to join.':'No local rooms found.';
+}
+async function refreshRooms(){
+  if(landing.dataset.view!=='directory')return;
+  try{listRooms((await signaling()).rooms);}catch(error){el('directoryStatus').textContent=error.message;}
+}
+function showDirectory(){
+  lobbyView('directory');void refreshRooms();
+  clearInterval(catalogTimer);catalogTimer=setInterval(refreshRooms,2500);
+}
+el('local').onclick=showDirectory;
+el('global').onclick=()=>{el('globalStatus').textContent='Not yet available in this version.';};
+el('backHome').onclick=()=>{clearInterval(catalogTimer);lobbyView('home');};
+el('createRoom').onclick=async()=>{
+  el('createRoom').disabled=true;
   try{
-    await pc.setLocalDescription(await pc.createOffer());
-    el('pairing').value=JSON.stringify(await localDescription(pc));el('pairing').hidden=false;el('pair').hidden=false;
-    roomMessage('Share this invite with the guest. Replace it with their reply and tap Use pairing text.');
-  }catch{pc.close();pending=null;roster();roomMessage('Could not create the invite.');}
+    const name=el('roomName').value.trim()||'tanGun room';
+    hostedRoom=await signaling({action:'create',name});mode='host';selfId='host';
+    players.host=player(profile(),0);el('lobbyTitle').textContent=name;el('start').hidden=false;
+    lobbyView('lobby');roster();roomMessage('Waiting for players.');
+    clearInterval(catalogTimer);
+    hostTimer=setInterval(()=>void hostPoll(),1100);
+  }catch(error){el('directoryStatus').textContent=error.message;}
+  finally{el('createRoom').disabled=false;}
 };
-el('pair').onclick=async()=>{
+let pollingHost=false;
+async function hostPoll(){
+  if(!hostedRoom||pollingHost)return;
+  pollingHost=true;
   try{
-    const description=JSON.parse(el('pairing').value);
-    if(mode==='host'){if(!pending||description.type!=='answer')throw Error();await pending.pc.setRemoteDescription(description);roomMessage('Connecting to guest…');}
-    else{
-      if(description.type!=='offer')throw Error();
-      const pc=new RTCPeerConnection({iceServers:[]});
-      guestLink={pc};pc.ondatachannel=event=>{guestLink.channel=event.channel;attach(guestLink);};
-      await pc.setRemoteDescription(description);await pc.setLocalDescription(await pc.createAnswer());
-      el('pairing').value=JSON.stringify(await localDescription(pc));roomMessage('Share this reply with the host.');
+    await signaling({action:'heartbeat',...hostedRoom,count:Object.keys(players).length,started:roomStarted});
+    if(roomStarted)return;
+    const {requests}=await signaling({action:'poll',...hostedRoom});
+    await Promise.allSettled(requests.map(answerRequest));
+  }catch(error){roomMessage(error.message);}
+  finally{pollingHost=false;}
+}
+async function answerRequest({peerId,offer}){
+  if(links.has(peerId)||connecting.has(peerId)||links.size+connecting.size>=14)return;
+  connecting.add(peerId);
+  const pc=new RTCPeerConnection({iceServers:[]});
+  const expiry=setTimeout(()=>{if(!links.has(peerId)){pc.close();connecting.delete(peerId);}},15000);
+  pc.ondatachannel=event=>attach({pc,channel:event.channel},peerId);
+  try{
+    await pc.setRemoteDescription(offer);
+    await pc.setLocalDescription(await pc.createAnswer());
+    await signaling({action:'answer',...hostedRoom,peerId,answer:await localDescription(pc)});
+  }catch{clearTimeout(expiry);pc.close();connecting.delete(peerId);}
+}
+async function joinRoom(room){
+  if(mode)return;
+  mode='guest';
+  el('directoryStatus').textContent='Connecting to '+room.name+'…';
+  let pc;
+  try{
+    pc=new RTCPeerConnection({iceServers:[]});
+    guestLink={pc,channel:pc.createDataChannel('tanGun')};attach(guestLink);
+    await pc.setLocalDescription(await pc.createOffer());
+    const {token,peerId}=await signaling({action:'join',id:room.id,offer:await localDescription(pc)});
+    joinedRoom={id:room.id,peerId,token};
+    for(let attempt=0;attempt<18;attempt++){
+      const {answer}=await signaling({action:'poll',...joinedRoom});
+      if(answer){await pc.setRemoteDescription(answer);break;}
+      if(attempt===17)throw new Error('The host did not answer.');
+      await new Promise(resolve=>setTimeout(resolve,500));
     }
-  }catch{roomMessage('That pairing text could not be used. Check that the full invite or reply was pasted.');}
+    await new Promise((resolve,reject)=>{
+      if(guestLink.channel.readyState==='open'){resolve();return;}
+      const timer=setTimeout(()=>reject(new Error('Direct LAN connection failed. Check that both devices can reach each other.')),10000);
+      guestLink.channel.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+    });
+    el('lobbyTitle').textContent=room.name;
+    clearInterval(catalogTimer);lobbyView(roomStarted?'match':'lobby');
+  }catch(error){
+    pc?.close();mode='';el('directoryStatus').textContent=error.message;
+  }
+}
+el('leaveLobby').onclick=()=>{
+  if(hostedRoom)void signaling({action:'close',...hostedRoom}).catch(()=>{});
+  location.reload();
 };
 function updateProfile(){
-  if(mode==='host'&&!roomStarted){Object.assign(players.host,profile());sync();}
-  if(mode==='guest'&&!roomStarted)send(guestLink?.channel,{type:'profile',...profile()});
+  if(roomStarted)return;
+  if(mode==='host'){Object.assign(players.host,profile());sync();}
+  if(mode==='guest')send(guestLink?.channel,{type:'profile',...profile()});
 }
-el('team').onchange=updateProfile;el('playerName').onchange=updateProfile;
-el('start').onclick=()=>{if(Object.keys(players).length>=2){roomStarted=true;sync();roomMessage('Match started. Pick an opponent from the roster to aim.');}};
-draw();
-
+for(const id of ['playerName','team','primary','secondary','grenadeChoice'])el(id).addEventListener('change',updateProfile);
+el('start').onclick=()=>{
+  if(mode!=='host'||roomStarted||Object.keys(players).length<2)return;
+  roomStarted=true;sync();enterMatch();void hostPoll();
+};
+window.addEventListener('pagehide',()=>{
+  clearInterval(pingTimer);clearInterval(hostTimer);clearInterval(catalogTimer);
+  if(hostedRoom)void fetch('/api/lobbies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'close',...hostedRoom}),keepalive:true});
+  for(const peer of links.values())peer.pc.close();
+  guestLink?.pc.close();
+});
 
 const screenAim={x:.5,y:.55};
 const crosshair=arena.querySelector('.aim-mark');
@@ -321,7 +411,7 @@ document.head.append(meters);
 crosshair.textContent='+';
 
 function liveAvatars(){
-  if(!roomStarted)return hp>0?[['practice',{x:.5,y:.55,hp,name:'Practice target',team:''}]]:[];
+  if(!roomStarted||Object.keys(players).length<2)return [];
   return Object.entries(players).filter(([id,avatar])=>id!==selfId&&avatar.hp>0);
 }
 function hitAt(point,avatars){
@@ -348,15 +438,8 @@ function renderAvatars(){
 }
 const drawWithAmmo=draw;
 draw=function(){drawWithAmmo();renderAvatars();};
-const rosterWithButtons=roster;
-roster=function(){
-  rosterWithButtons();
-  [...el('roster').children].forEach((entry,index)=>{
-    const avatar=Object.values(players)[index];
-    entry.replaceChildren(document.createTextNode(avatar.name+' · '+(avatar.team||'No team')+' · '+avatar.hp+' HP'),healthBar(avatar));
-  });
-  renderAvatars();
-};
+const renderRoster=roster;
+roster=function(){renderRoster();draw();};
 function moveAim(event){
   if(grenade||event.target.closest('button'))return;
   const bounds=arena.getBoundingClientRect();
@@ -367,7 +450,7 @@ function moveAim(event){
 arena.addEventListener('pointerdown',moveAim);
 arena.addEventListener('pointermove',event=>{if(event.pointerType==='mouse'||event.buttons)moveAim(event);});
 fire=function(){
-  if(grenade||reloading)return;
+  if(!roomStarted||grenade||reloading)return;
   const name=weapon(),[amount,,interval]=guns[name];
   if(Date.now()-lastShot<interval)return;
   if(!magazine[name]){status('Magazine empty. Reload to continue.');return;}
@@ -376,8 +459,7 @@ fire=function(){
   if(roomStarted&&target&&protectedTeam(players[selfId],players[target])){status('Friendly fire is disabled.');return;}
   magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick'); playMuzzleFlash();
   if(!target){status('Miss.');return;}
-  if(roomStarted){sendAction({type:'shot',weapon:name,point:{...screenAim}});return;}
-  damage(amount);status(hp?name+' hit for '+amount+'.':'Target down. Respawning in 3 seconds.');
+  sendAction({type:'shot',weapon:name,point:{...screenAim}});
 };
 const resolveById=resolveAction;
 resolveAction=function(id,action){
@@ -424,4 +506,8 @@ function playMuzzleFlash() { crosshair.classList.remove('muzzle'); void crosshai
 
 matchMedia('(orientation: portrait)').addEventListener('change', event => { if (event.matches) release(); });
 void openCamera();
+
+
+
+
 
