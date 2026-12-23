@@ -41,6 +41,18 @@ export default function Game() {
           <label>Grenade<select id="grenadeChoice"><option value="frag">Frag</option><option value="stun">Stun</option></select></label>
         </div>
         <ul id="roster" className="roster" aria-label="Joined players" />
+        <figure id="hostInvite" hidden>
+          <img id="hostInviteImage" alt="Scan to join this game" />
+          <figcaption>Guests scan once to join this lobby.</figcaption>
+          <a id="hostInviteLink">Open invite link</a>
+        </figure>
+        <details id="markerDetails">
+          <summary>Player aiming marker</summary>
+          <p>Download or print your marker and display it during the match. Opponents aim at the marker. Hold Switch to equip your grenade.</p>
+          <img id="playerMarker" alt="Your player aiming marker" />
+          <a id="downloadMarker" download="tangun-player-marker.png">Download marker</a>
+        </details>
+
 <div id="offlinePanel" className="pairing-panel" hidden>
             <p id="pairingRoomCode" className="pairing-room-code" hidden />
             <div className="offline-actions">
@@ -81,7 +93,6 @@ export default function Game() {
           <div className="magazine-readout"><p id="ammo" /></div>
         </div>
         <div className="combat">
-          <div className="throwables"><button id="frag">Frag ×1</button><button id="stun">Stun ×1</button></div>
           <button id="fire" className="fire"><span aria-hidden="true" />Fire</button>
         </div>
       </div>
@@ -90,6 +101,8 @@ export default function Game() {
     <div className="orientation-message" role="status"><strong>Rotate your device</strong><span>tanGun plays in landscape.</span></div>
   </main>;
 }
+
+
 
 
 

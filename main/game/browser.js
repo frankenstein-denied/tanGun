@@ -12,7 +12,8 @@ const ctx=el('map').getContext('2d');
 function draw(){
   const name=weapon();
   el('ammo').textContent=name+' · '+magazine[name]+' / '+guns[name][1];
-  el('slot').textContent=slot==='primary'?'Switch to secondary':'Switch to primary';
+  el('slot').textContent='Switch weapon';
+  if(equippedGrenade)el('ammo').textContent=(players[selfId]?.grenade==='stun'?'Stun':'Frag')+' · 1';
   el('auto').hidden=name!=='Rifle'; el('auto').textContent='Auto: '+(auto?'on':'off');
   ctx.clearRect(0,0,110,86);ctx.strokeStyle='#617257';ctx.strokeRect(6,6,98,73);ctx.strokeRect(48,19,36,12);
   ctx.fillStyle='#d2f88a';ctx.beginPath();ctx.moveTo(29,50);ctx.lineTo(23,66);ctx.lineTo(35,66);ctx.fill();
@@ -54,6 +55,7 @@ async function openCamera() {
     });
     el('camera').srcObject = stream;
     el('camera').hidden = false;
+    if(roomStarted)void el('camera').play().catch(()=>{});
     el('cam').hidden = true;
     status('Camera active.');
   } catch {
@@ -75,10 +77,9 @@ extras.textContent=`
 `;
 document.head.append(extras);
 const arena=document.querySelector('.arena');
-arena.insertAdjacentHTML('beforeend','<div class="weapon-view" id="weaponView" aria-hidden="true"></div><div class="aim-mark" aria-hidden="true">·</div><div id="grenadeMark" class="grenade-mark" hidden></div>');
+arena.insertAdjacentHTML('beforeend','<div class="weapon-view" id="weaponView" aria-hidden="true"></div><div class="aim-mark" aria-hidden="true">·</div>');
 document.querySelector('.magazine-readout').prepend(el('weaponView'));
 el('ammo').insertAdjacentHTML('afterend','<div id="rounds" class="rounds" aria-label="Magazine round count"></div>');
-el('frag').insertAdjacentHTML('beforebegin','<button id="throw" hidden>Throw</button><button id="cancelThrow" hidden>Cancel aim</button>');
 const silhouettes={
   Pistol:'M40 22H70V61L67 73L76 113H54L45 77H36V47Z',
   Revolver:'M48 9H63V45L74 54V76L65 85L74 115H48L42 80L36 72V52L48 45Z',
@@ -123,38 +124,11 @@ el('reload').onclick=function(){
 function animateWeapon(className){
   const view=el('weaponView');view.classList.remove(className);void view.offsetWidth;view.classList.add(className);
 }
-let grenade=null, aimPoint=null;
-function aimGrenade(kind){
-  grenade=kind;aimPoint={x:.5,y:.55};showGrenadeAim();status('Aim the '+kind+' on the arena, then tap Throw.');
-}
-function showGrenadeAim(){
-  el('throw').hidden=!grenade;el('cancelThrow').hidden=!grenade;el('grenadeMark').hidden=!grenade;
-  if(!grenade)return;
-  el('grenadeMark').style.left=aimPoint.x*100+'%';el('grenadeMark').style.top=aimPoint.y*100+'%';
-}
-function cancelAim(){grenade=null;showGrenadeAim();}
-arena.addEventListener('pointerdown',event=>{
-  if(!grenade||event.target.closest('button'))return;
-  const box=arena.getBoundingClientRect();
-  aimPoint={x:(event.clientX-box.left)/box.width,y:(event.clientY-box.top)/box.height};showGrenadeAim();
-});
-el('frag').onclick=()=>aimGrenade('frag');el('stun').onclick=()=>aimGrenade('stun');el('cancelThrow').onclick=cancelAim;
-el('throw').onclick=()=>{
-  if(!grenade)return;
-  const kind=grenade, point=aimPoint;
-  el(kind).disabled=true;el(kind).textContent=(kind==='frag'?'Frag':'Stun')+' ×0';
-  cancelAim();sound('throw');status('Grenade thrown.');
-  if(roomStarted){
-    sendAction({type:kind,point});
-    setTimeout(()=>sound(kind),kind==='frag'?2000:1000);
-  }
-};
-
 let mode='', roomStarted=false,  selfId='host', players={}, guestLink;
 const links=new Map();
 const roomMessage=message=>el('room').textContent=message;
 function player(info,index){
-  return {...info,hp:100,stunUntil:0,stunned:false,position:index,x:.19+index%5*.155,y:.30+Math.floor(index/5)*.21};
+  return {...info,hp:100,stunUntil:0,stunned:false,marker:Array.from(crypto.getRandomValues(new Uint8Array(7)),byte=>byte.toString(16).padStart(2,'0')).join(''),position:index,x:.19+index%5*.155,y:.30+Math.floor(index/5)*.21};
 }
 function send(channel,message){if(channel?.readyState==='open')channel.send(JSON.stringify(message));}
 function roster(){
@@ -184,16 +158,23 @@ function resolveAction(id,action){
     const target=players[action.target];const stats=guns[action.weapon];
     if(source.stunUntil>Date.now()||!target?.hp||!stats||id===action.target)return;
     if(![source.primary,source.secondary].includes(action.weapon)||protectedTeam(source,target))return;
-    target.hp=Math.max(0,target.hp-stats[0]);sync();return;
+    target.hp=Math.max(0,target.hp-stats[0]);sync();
+    if(id==='host')showConfirmedHit(action.target);else send(links.get(id)?.channel,{type:'hit',target:action.target});
+    return;
   }
-  if(action.type!==source.grenade||!action.point||!Number.isFinite(action.point.x)||!Number.isFinite(action.point.y))return;
-  const used=source.used??(source.used={});if(used[action.type])return;used[action.type]=true;
+  if(action.type!==source.grenade||source.usedGrenade)return;
+  const target=players[action.target];
+  if(!target?.hp||id===action.target||protectedTeam(source,target))return;
+  source.usedGrenade=true;
   setTimeout(()=>{
-    for(const [targetId,target] of Object.entries(players)){
-      if(targetId===id||!target.hp||protectedTeam(source,target)||Math.hypot(target.x-action.point.x,target.y-action.point.y)>.2)continue;
-      if(action.type==='frag')target.hp=Math.max(0,target.hp-30);else target.stunUntil=Date.now()+4000;
+    if(players[action.target]?.hp&&players[action.target].marker===target.marker){
+      const current=players[action.target];
+      if(action.type==='frag')current.hp=Math.max(0,current.hp-30);
+      else current.stunUntil=Date.now()+4000;
+      sync();
+      if(id==='host')showConfirmedHit(action.target);else send(links.get(id)?.channel,{type:'hit',target:action.target});
+      if(action.type==='stun')setTimeout(sync,4000);
     }
-    sync();if(action.type==='stun')setTimeout(sync,4000);
   },action.type==='frag'?2000:1000);
 }
 function attach(peer,id){
@@ -216,6 +197,7 @@ function attach(peer,id){
         Object.assign(players[id],normalizeProfile(message));sync();
       }else resolveAction(id,message);
     }else if(message.type==='welcome'){selfId=message.id;}
+    else if(message.type==='hit'){showConfirmedHit(message.target);}
     else if(message.type==='state'){
       const wasStarted=roomStarted;players=message.players;roomStarted=message.started;roster();
       if(roomStarted&&!wasStarted)enterMatch();
@@ -265,9 +247,9 @@ function enterMatch() {
   const own=players[selfId];if(!own)return;
   el('primary').value=own.primary;
   el('secondary').value=own.secondary;
-  el('frag').hidden=own.grenade!=='frag';
-  el('stun').hidden=own.grenade!=='stun';
   lobbyView('match');
+  void el('camera').play().catch(()=>{});
+  auto=true;clearInterval(trackingTimer);trackingTimer=setInterval(trackPlayers,110);
   draw();
 }
 let hostedRoom, joinedRoom, catalogTimer, hostTimer;
@@ -327,6 +309,7 @@ el('createRoom').onclick=async()=>{
     lobbyView('lobby');roster();roomMessage('Waiting for players.');
     clearInterval(catalogTimer);
     hostTimer=setInterval(()=>void hostPoll(),1100);
+    void showHostedInvite(hostedRoom).catch(()=>{});
   }catch(error){el('directoryStatus').textContent='Automatic discovery unavailable. Use offline pairing below.';}
   finally{el('createRoom').disabled=false;}
 };
@@ -488,6 +471,26 @@ async function answerRequest({peerId,offer}){
     await signaling({action:'answer',...hostedRoom,peerId,answer:await localDescription(pc)});
   }catch{clearTimeout(expiry);pc.close();connecting.delete(peerId);}
 }
+async function showHostedInvite(room){
+  const url=new URL('/',location.origin);
+  url.searchParams.set('join',room.id);
+  el('hostInviteImage').src=await QRCode.toDataURL(url.href,{scale:7,margin:4});
+  el('hostInviteLink').href=url.href;
+  el('hostInvite').hidden=false;
+}
+
+async function joinFromInvite(){
+  const url=new URL(location.href),id=url.searchParams.get('join');
+  if(!id||!/^[0-9a-f-]{36}$/i.test(id))return;
+  lobbyView('directory');el('directoryStatus').textContent='Joining invited room...';
+  try{
+    const room=(await signaling()).rooms.find(room=>room.id===id);
+    if(!room)throw new Error('Room unavailable. Check that both phones are on the same network.');
+    await joinRoom(room);
+    if(mode==='guest'){url.searchParams.delete('join');history.replaceState(null,'',url);}
+  }catch(error){el('directoryStatus').textContent=error.message;}
+}
+
 async function joinRoom(room){
   if(mode)return;
   mode='guest';
@@ -537,7 +540,6 @@ window.addEventListener('pagehide',()=>{
   guestLink?.pc.close();
 });
 
-const screenAim={x:.5,y:.55};
 const crosshair=arena.querySelector('.aim-mark');
 const layer=document.createElement('div');
 layer.className='opponent-layer';
@@ -547,65 +549,105 @@ meters.textContent='.opponent-layer{position:absolute;inset:0;z-index:1;pointer-
 document.head.append(meters);
 crosshair.textContent='+';
 
-function liveAvatars(){
-  if(!roomStarted||Object.keys(players).length<2)return [];
-  return Object.entries(players).filter(([id,avatar])=>id!==selfId&&avatar.hp>0);
-}
-function hitAt(point,avatars){
-  if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)||point.x<0||point.x>1||point.y<0||point.y>1)return null;
-  return avatars.find(([,avatar])=>avatar.hp>0&&Math.hypot(point.x-avatar.x,point.y-avatar.y)<=.052)?.[0]??null;
-}
 function healthBar(avatar){
   const meter=document.createElement('progress');
   meter.className='health-meter';meter.max=100;meter.value=avatar.hp;
   meter.setAttribute('aria-label',avatar.name+' health');return meter;
 }
-function renderAvatars(){
-  layer.replaceChildren(...liveAvatars().map(([,avatar])=>{
-    const tag=document.createElement('div'); tag.className='avatar';tag.style.left=avatar.x*100+'%';tag.style.top=avatar.y*100+'%';
-    if(players[selfId]&&protectedTeam(players[selfId],avatar))tag.classList.add('friendly');
-    const name=document.createElement('small');name.textContent=avatar.name+' · '+avatar.hp+' HP';
-    const orb=document.createElement('span');orb.className='orb';orb.textContent=avatar.stunned?'✧':'◆';
-    tag.append(name,healthBar(avatar),orb);return tag;
-  }));
-  if(roomStarted&&players[selfId]){
-    el('score').textContent='You · '+players[selfId].hp+' HP';
-    el('score').append(healthBar(players[selfId]));
-  }
+function refreshPlayerMarker(){
+  const marker=players[selfId]?.marker;
+  if(!marker||el('playerMarker').dataset.key===marker)return;
+  el('playerMarker').dataset.key=marker;
+  void QRCode.toDataURL('TGT1.'+marker,{scale:7,margin:4}).then(url=>{
+    el('playerMarker').src=url;el('downloadMarker').href=url;
+  }).catch(()=>{});
 }
-const drawWithAmmo=draw;
-draw=function(){drawWithAmmo();renderAvatars();};
-const renderRoster=roster;
-roster=function(){renderRoster();draw();};
-function moveAim(event){
-  if(grenade||event.target.closest('button'))return;
-  const bounds=arena.getBoundingClientRect();
-  screenAim.x=Math.max(0,Math.min(1,(event.clientX-bounds.left)/bounds.width));
-  screenAim.y=Math.max(0,Math.min(1,(event.clientY-bounds.top)/bounds.height));
-  crosshair.style.left=screenAim.x*100+'%';crosshair.style.top=screenAim.y*100+'%';
-}
-arena.addEventListener('pointerdown',moveAim);
-arena.addEventListener('pointermove',event=>{if(event.pointerType==='mouse'||event.buttons)moveAim(event);});
-fire=function(){
-  if(!roomStarted||grenade||reloading)return;
-  const name=weapon(),[amount,,interval]=guns[name];
-  if(Date.now()-lastShot<interval)return;
-  if(!magazine[name]){status('Magazine empty. Reload to continue.');return;}
-  if(roomStarted&&localBlocked()){status('You cannot fire right now.');return;}
-  const target=hitAt(screenAim,liveAvatars());
-  if(roomStarted&&target&&protectedTeam(players[selfId],players[target])){status('Friendly fire is disabled.');return;}
-  magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick'); playMuzzleFlash();
-  if(!target){status('Miss.');return;}
-  sendAction({type:'shot',weapon:name,point:{...screenAim}});
-};
-const resolveById=resolveAction;
-resolveAction=function(id,action){
-  if(action.type!=='shot'){resolveById(id,action);return;}
-  const target=hitAt(action.point,Object.entries(players).filter(([pid])=>pid!==id));
-  if(target&&Object.hasOwn(guns,action.weapon))resolveById(id,{...action,target});
-};
-draw();
 
+const trackerCanvas=document.createElement('canvas');
+const tracker=trackerCanvas.getContext('2d',{willReadFrequently:true});
+let detected, hitBadge, trackingTimer, equippedGrenade=false, grenadeSpent=false;
+
+function trackPlayers(){
+  const video=el('camera');
+  if(!roomStarted||video.readyState<2||!video.videoWidth||document.hidden)return;
+  const viewport=arena.getBoundingClientRect();
+  if(!viewport.width||!viewport.height)return;
+  const scale=Math.max(viewport.width/video.videoWidth,viewport.height/video.videoHeight);
+  const shownWidth=viewport.width/scale, shownHeight=viewport.height/scale;
+  const sourceX=(video.videoWidth-shownWidth)/2, sourceY=(video.videoHeight-shownHeight)/2;
+  const width=Math.round(Math.min(640,shownWidth));
+  const height=Math.max(1,Math.round(width*shownHeight/shownWidth));
+  if(trackerCanvas.width!==width||trackerCanvas.height!==height){trackerCanvas.width=width;trackerCanvas.height=height;}
+  tracker.drawImage(video,sourceX,sourceY,shownWidth,shownHeight,0,0,width,height);
+  const frame=tracker.getImageData(0,0,width,height);
+  const result=jsQR(frame.data,width,height,{inversionAttempts:'dontInvert'});
+  detected=undefined;
+  if(result?.data.startsWith('TGT1.')){
+    const marker=result.data.slice(5);
+    const id=Object.keys(players).find(id=>id!==selfId&&players[id].marker===marker);
+    if(id){
+      const {topLeftCorner,topRightCorner,bottomLeftCorner,bottomRightCorner}=result.location;
+      const xs=[topLeftCorner.x,topRightCorner.x,bottomLeftCorner.x,bottomRightCorner.x].map(x=>x/width);
+      const ys=[topLeftCorner.y,topRightCorner.y,bottomLeftCorner.y,bottomRightCorner.y].map(y=>y/height);
+      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+      detected={id,x:(left+right)/2,y:top,at:performance.now(),centered:left-.015<=.5&&right+.015>=.5&&top-.025<=.5&&bottom+.025>=.5};
+    }
+  }
+  crosshair.classList.toggle('on-target',Boolean(detected?.centered&&players[detected.id]?.hp));
+  renderHitBadge();
+}
+
+function renderHitBadge(){
+  layer.replaceChildren();
+  if(!hitBadge||hitBadge.until<performance.now()||detected?.id!==hitBadge.id)return;
+  const avatar=players[hitBadge.id];if(!avatar)return;
+  const tag=document.createElement('div');
+  tag.className='avatar';tag.style.left=detected.x*100+'%';tag.style.top=Math.max(.08,detected.y-.04)*100+'%';
+  const name=document.createElement('small');name.textContent=avatar.name+' · '+avatar.hp+' HP';
+  tag.append(name,healthBar(avatar));layer.append(tag);
+}
+function showConfirmedHit(id){
+  hitBadge={id,until:performance.now()+2400};
+  renderHitBadge();
+}
+
+fire=function(){
+  if(!roomStarted||reloading||localBlocked())return;
+  const target=detected?.centered&&performance.now()-detected.at<450&&players[detected.id]?.hp?detected.id:null;
+  if(target&&protectedTeam(players[selfId],players[target]))return;
+  if(equippedGrenade){
+    if(!target||grenadeSpent)return;
+    const kind=players[selfId].grenade;
+    grenadeSpent=true;equippedGrenade=false;
+    sound('throw');sendAction({type:kind,target});setTimeout(()=>sound(kind),kind==='frag'?2000:1000);
+    draw();return;
+  }
+  const name=weapon(),[,,interval]=guns[name];
+  if(Date.now()-lastShot<interval||!magazine[name])return;
+  magazine[name]--;lastShot=Date.now();draw();sound(name);playMuzzleFlash();
+  if(target)sendAction({type:'shot',weapon:name,target});
+};
+
+let switchHold, didHold=false;
+el('slot').onpointerdown=()=>{
+  didHold=false;
+  switchHold=setTimeout(()=>{
+    if(grenadeSpent||!roomStarted)return;
+    didHold=true;release();equippedGrenade=!equippedGrenade;draw();
+  },520);
+};
+for(const event of ['pointerup','pointercancel','pointerleave'])el('slot').addEventListener(event,()=>clearTimeout(switchHold));
+el('slot').oncontextmenu=event=>event.preventDefault();
+el('slot').onclick=()=>{
+  if(didHold){didHold=false;return;}
+  if(equippedGrenade){equippedGrenade=false;draw();return;}
+  setSlot(slot==='primary'?'secondary':'primary');
+};
+
+const drawWithAmmo=draw;
+draw=function(){drawWithAmmo();renderHitBadge();};
+const renderRoster=roster;
+roster=function(){renderRoster();refreshPlayerMarker();draw();};
 // Load bundled samples on demand so they work after the preview is cached.
 const sampledSound=sound;
 const recordings={Pistol:['cz.wav',1],Revolver:['mosin.wav',.86],Shotgun:['shotty.wav',1],Rifle:['sks.wav',1.08],frag:['explosion.wav',1],stun:['explosion.wav',1.7]};
@@ -615,11 +657,6 @@ sound=function(kind){
   const audio=new Audio('assets/'+file);audio.preload='auto';audio.volume=.35;audio.playbackRate=speed;
   audio.play().catch(()=>sampledSound(kind));
 };
-for(const kind of ['frag','stun']){
-  const icon=document.createElement('img');icon.src='assets/'+kind+'.svg';icon.alt='';icon.width=20;icon.height=20;icon.style.verticalAlign='middle';
-  el(kind).prepend(icon);
-  new MutationObserver(()=>{if(!el(kind).contains(icon))el(kind).prepend(icon);}).observe(el(kind),{childList:true});
-}
 const drawWithAssets=draw;
 draw=function(){
   drawWithAssets();
@@ -641,7 +678,7 @@ if(process.env.NODE_ENV==='production'&&'serviceWorker' in navigator&&window.isS
     const chunks=performance.getEntriesByType('resource').map(entry=>new URL(entry.name))
       .filter(url=>url.origin===location.origin&&url.pathname.startsWith('/_next/static/')).map(url=>url.pathname+url.search);
     const assets=['cz.wav','mosin.wav','shotty.wav','sks.wav','explosion.wav','pistol.svg','revolver.svg','shotgun.svg','rifle.svg','frag.svg','stun.svg'];
-    const cache=await caches.open('tangun-offline-v2');
+    const cache=await caches.open('tangun-offline-v3');
     await cache.addAll([...new Set(chunks),...assets.map(file=>'/assets/'+file)]);
     el('offlineReady').textContent='Offline pairing ready on this device.';
   })().catch(error=>{
@@ -663,5 +700,9 @@ void openCamera();
 
 
 
+
+
+
+void joinFromInvite();
 
 

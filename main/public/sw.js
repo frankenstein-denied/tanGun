@@ -1,4 +1,4 @@
-﻿const name='tangun-offline-v2';
+﻿const name='tangun-offline-v3';
 self.addEventListener('install',event=>event.waitUntil(caches.open(name).then(cache=>cache.addAll(['/','/manifest.webmanifest','/app-icon.svg'])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('tangun-')&&key!==name).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
@@ -19,3 +19,4 @@ self.addEventListener('message',event=>{
   event.waitUntil(caches.open(name).then(cache=>cache.addAll([...new Set(chunks),...assets.map(file=>'/assets/'+file)]))
     .then(()=>event.ports[0]?.postMessage('offline-ready')).catch(()=>{}));
 });
+

@@ -25,3 +25,9 @@ Open the app over HTTPS on each device while still online. Under Local, wait for
 Choose **Create offline game** on the host and **Join by pairing code** on the guest. The host makes one QR invite per guest. The guest scans the invite or pastes the copied invite token. The host scans the guest reply QR. The six-digit room number identifies the room on screen. This path uses direct WebRTC without Firebase or online discovery. The hosted room list still needs Firebase and internet. Native LAN discovery remains a separate implementation.
 
 
+
+### One-scan invites and camera aiming
+
+Create a game through the Local room directory. Scan the host lobby QR with the guest phone's camera app to open the invite and join automatically. This uses the configured signaling service. The manual QR exchange remains available when the internet is disconnected.
+
+Under Player aiming marker, each joined player can download their marker to print or display on a second screen. Aim the center reticle at a registered opponent marker. Health appears after the host confirms a hit. Hold Switch weapon to equip a grenade and use Fire to throw it.

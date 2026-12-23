@@ -86,3 +86,13 @@ small,.muted{color:#c1d8e3}
 
 .offline-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#offlinePanel label{display:grid;gap:5px;margin:7px 0}#offlinePanel textarea{width:100%;resize:vertical}
 .pairing-room-code{font-size:1.35rem;font-weight:750;font-variant-numeric:tabular-nums;color:var(--accent)}.pairing-camera{display:block;object-fit:contain;width:min(100%,360px);max-height:37vh;background:#08121a}#pairingQr{margin:10px 0}#pairingQr img{display:block;width:min(100%,300px);height:auto;background:white}#pairingQr figcaption{margin:6px 0}#guestPaste input{width:100%}
+.arena .aim-mark{left:50%;top:50%}
+.arena .aim-mark.on-target{color:var(--accent)}
+.arena .hud,.arena .throwables,.arena #auto,.arena .status{display:none!important}
+.arena .magazine-readout{min-width:104px}
+.arena .equipment-actions{flex-wrap:nowrap}
+.arena .combat{align-self:end}
+.arena .avatar{padding:3px 6px;background:#112432cd;border-radius:7px}
+#hostInvite,#markerDetails{margin:10px 0}
+#hostInvite img,#markerDetails img{display:block;width:min(220px,100%);image-rendering:pixelated;margin:8px 0}
+
