@@ -18,3 +18,9 @@ The hosted directory groups rooms by the public network address reported by Verc
 
 The lobby allows 15 players total. A host can start with two or more connected players. RTT is the elapsed time for a ping and reply over the WebRTC data channel. It excludes camera and rendering delay.
 
+### Offline browser pairing
+
+Open the app over HTTPS on each device while still online. Under Local, wait for **Offline pairing ready on this device** before disconnecting the internet. Stay connected to the same Wi-Fi or hotspot.
+
+Choose **Create offline game** on the host and **Join by pairing code** on the guest. The host makes one invite per guest. Copy the invite to the guest, then copy the guest reply back to the host. This path uses direct WebRTC without Firebase or online discovery. The hosted room list still needs Firebase and internet. Native LAN discovery remains a separate implementation.
+

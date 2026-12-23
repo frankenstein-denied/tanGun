@@ -306,7 +306,7 @@ function listRooms(available){
 }
 async function refreshRooms(){
   if(landing.dataset.view!=='directory')return;
-  try{listRooms((await signaling()).rooms);}catch(error){el('directoryStatus').textContent=error.message;}
+  try{listRooms((await signaling()).rooms);}catch(error){el('directoryStatus').textContent='Automatic discovery unavailable. Use offline pairing below.';}
 }
 function showDirectory(){
   lobbyView('directory');void refreshRooms();
@@ -324,9 +324,69 @@ el('createRoom').onclick=async()=>{
     lobbyView('lobby');roster();roomMessage('Waiting for players.');
     clearInterval(catalogTimer);
     hostTimer=setInterval(()=>void hostPoll(),1100);
-  }catch(error){el('directoryStatus').textContent=error.message;}
+  }catch(error){el('directoryStatus').textContent='Automatic discovery unavailable. Use offline pairing below.';}
   finally{el('createRoom').disabled=false;}
 };
+let offlineOffer;
+const offlineStatus = text => { el('offlineStatus').textContent = text; };
+function offlineLobby(role) {
+  clearInterval(catalogTimer);
+  lobbyView('lobby');
+  el('offlinePanel').hidden=false;
+  el('makeInvite').hidden=role!=='host';
+  if(role==='host'){
+    mode='host';selfId='host';players.host=player(profile(),0);
+    el('lobbyTitle').textContent=el('roomName').value.trim()||'Offline game';
+    el('start').hidden=false;roster();
+    roomMessage('Waiting for players.');offlineStatus('Create one invite per guest.');
+  }else{
+    el('lobbyTitle').textContent='Join offline game';
+    roomMessage('Waiting for a host invite.');offlineStatus('Paste the host invite, then share the reply.');
+  }
+}
+el('offlineHost').onclick=()=>offlineLobby('host');
+el('offlineJoin').onclick=()=>offlineLobby('guest');
+el('makeInvite').onclick=async()=>{
+  if(roomStarted||Object.keys(players).length>=15)return;
+  if(offlineOffer?.channel.readyState!=='open')offlineOffer?.pc.close();
+  const pc=new RTCPeerConnection({iceServers:[]});
+  const peer={pc,channel:pc.createDataChannel('tanGun')};
+  offlineOffer=peer;attach(peer,crypto.randomUUID());
+  peer.channel.addEventListener('open',()=>{
+    offlineOffer=undefined;el('offlineInput').value='';el('offlineOutput').value='';
+    offlineStatus('Guest connected. Create another invite to add a player.');
+  },{once:true});
+  try{
+    await pc.setLocalDescription(await pc.createOffer());
+    el('offlineOutput').value=JSON.stringify(await localDescription(pc));
+    offlineStatus('Share the invite, then paste the guest reply.');
+  }catch{pc.close();offlineStatus('Could not create an invite.');}
+};
+el('useCode').onclick=async()=>{
+  let description;
+  try{description=JSON.parse(el('offlineInput').value);}catch{offlineStatus('Paste the full pairing code.');return;}
+  if(mode==='host'){
+    if(!offlineOffer||description?.type!=='answer'){offlineStatus('Paste the reply to the active guest invite.');return;}
+    try{await offlineOffer.pc.setRemoteDescription(description);offlineStatus('Connecting to guest...');}
+    catch{offlineStatus('That reply could not be used.');}
+    return;
+  }
+  if(description?.type!=='offer'){offlineStatus('Paste a host invite.');return;}
+  guestLink?.pc.close();
+  const pc=new RTCPeerConnection({iceServers:[]});
+  guestLink={pc};
+  pc.ondatachannel=event=>{
+    mode='guest';guestLink.channel=event.channel;attach(guestLink);
+    event.channel.addEventListener('open',()=>{el('offlinePanel').hidden=true;roomMessage('Connected to host.');},{once:true});
+  };
+  try{
+    await pc.setRemoteDescription(description);
+    await pc.setLocalDescription(await pc.createAnswer());
+    el('offlineOutput').value=JSON.stringify(await localDescription(pc));
+    offlineStatus('Share this reply with the host.');
+  }catch{pc.close();offlineStatus('That invite could not be used.');}
+};
+
 let pollingHost=false;
 async function hostPoll(){
   if(!hostedRoom||pollingHost)return;
@@ -497,15 +557,29 @@ draw();
 
 
 
-if(process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator && window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Offline cache:',error));
-
-
-
+if(process.env.NODE_ENV==='production'&&'serviceWorker' in navigator&&window.isSecureContext){
+  void (async()=>{
+    await navigator.serviceWorker.register('/sw.js');
+    await navigator.serviceWorker.ready;
+    const chunks=performance.getEntriesByType('resource').map(entry=>new URL(entry.name))
+      .filter(url=>url.origin===location.origin&&url.pathname.startsWith('/_next/static/')).map(url=>url.pathname+url.search);
+    const assets=['cz.wav','mosin.wav','shotty.wav','sks.wav','explosion.wav','pistol.svg','revolver.svg','shotgun.svg','rifle.svg','frag.svg','stun.svg'];
+    const cache=await caches.open('tangun-offline-v2');
+    await cache.addAll([...new Set(chunks),...assets.map(file=>'/assets/'+file)]);
+    el('offlineReady').textContent='Offline pairing ready on this device.';
+  })().catch(error=>{
+    el('offlineReady').textContent='Offline files could not be saved. Reopen while online.';
+    console.warn('Offline cache:',error);
+  });
+}
 function playMuzzleFlash() { crosshair.classList.remove('muzzle'); void crosshair.offsetWidth; crosshair.classList.add('muzzle'); }
 
 
 matchMedia('(orientation: portrait)').addEventListener('change', event => { if (event.matches) release(); });
 void openCamera();
+
+
+
 
 
 

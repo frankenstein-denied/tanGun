@@ -84,3 +84,4 @@ small,.muted{color:#c1d8e3}
 .game-shell:not([data-view="home"]) .entry-home,.game-shell:not([data-view="directory"]) .entry-directory,.game-shell:not([data-view="lobby"]) .entry-lobby,.game-shell:not([data-view="match"]) .arena,.game-shell[data-view="match"] .entry-screen{display:none}
 @media(orientation:portrait){.game-shell:not([data-view="match"]) .orientation-message{display:none}}
 
+.offline-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#offlinePanel label{display:grid;gap:5px;margin:7px 0}#offlinePanel textarea{width:100%;resize:vertical}

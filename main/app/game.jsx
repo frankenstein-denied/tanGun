@@ -26,7 +26,7 @@ export default function Game() {
           <button id="createRoom" className="primary-action">Create game</button>
         </div>
         <p id="directoryStatus" role="status">Looking for rooms…</p>
-        <div id="roomList" className="room-list" />
+        <div id="roomList" className="room-list" /><div className="offline-actions"><button id="offlineHost">Create offline game</button><button id="offlineJoin">Join by pairing code</button></div><small id="offlineReady">Preparing offline files...</small>
       </section>
       <section className="entry-card entry-lobby">
         <button id="leaveLobby" className="back-action">Leave</button>
@@ -41,6 +41,13 @@ export default function Game() {
           <label>Grenade<select id="grenadeChoice"><option value="frag">Frag</option><option value="stun">Stun</option></select></label>
         </div>
         <ul id="roster" className="roster" aria-label="Joined players" />
+<div id="offlinePanel" hidden>
+  <button id="makeInvite">Make guest invite</button>
+  <label>Share code<textarea id="offlineOutput" readOnly rows={2} /></label>
+  <label>Paste code<textarea id="offlineInput" rows={2} /></label>
+  <button id="useCode">Use code</button>
+  <p id="offlineStatus" role="status" />
+</div>
         <button id="start" className="primary-action" hidden>Start match</button>
       </section>
       <a className="credits" href="/assets/credits.txt">Asset credits</a>
@@ -71,4 +78,6 @@ export default function Game() {
     <div className="orientation-message" role="status"><strong>Rotate your device</strong><span>tanGun plays in landscape.</span></div>
   </main>;
 }
+
+
 
