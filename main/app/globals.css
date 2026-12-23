@@ -85,3 +85,4 @@ small,.muted{color:#c1d8e3}
 @media(orientation:portrait){.game-shell:not([data-view="match"]) .orientation-message{display:none}}
 
 .offline-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#offlinePanel label{display:grid;gap:5px;margin:7px 0}#offlinePanel textarea{width:100%;resize:vertical}
+.pairing-room-code{font-size:1.35rem;font-weight:750;font-variant-numeric:tabular-nums;color:var(--accent)}.pairing-camera{display:block;object-fit:contain;width:min(100%,360px);max-height:37vh;background:#08121a}#pairingQr{margin:10px 0}#pairingQr img{display:block;width:min(100%,300px);height:auto;background:white}#pairingQr figcaption{margin:6px 0}#guestPaste input{width:100%}

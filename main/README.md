@@ -22,5 +22,6 @@ The lobby allows 15 players total. A host can start with two or more connected p
 
 Open the app over HTTPS on each device while still online. Under Local, wait for **Offline pairing ready on this device** before disconnecting the internet. Stay connected to the same Wi-Fi or hotspot.
 
-Choose **Create offline game** on the host and **Join by pairing code** on the guest. The host makes one invite per guest. Copy the invite to the guest, then copy the guest reply back to the host. This path uses direct WebRTC without Firebase or online discovery. The hosted room list still needs Firebase and internet. Native LAN discovery remains a separate implementation.
+Choose **Create offline game** on the host and **Join by pairing code** on the guest. The host makes one QR invite per guest. The guest scans the invite or pastes the copied invite token. The host scans the guest reply QR. The six-digit room number identifies the room on screen. This path uses direct WebRTC without Firebase or online discovery. The hosted room list still needs Firebase and internet. Native LAN discovery remains a separate implementation.
+
 

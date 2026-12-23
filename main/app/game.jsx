@@ -41,13 +41,25 @@ export default function Game() {
           <label>Grenade<select id="grenadeChoice"><option value="frag">Frag</option><option value="stun">Stun</option></select></label>
         </div>
         <ul id="roster" className="roster" aria-label="Joined players" />
-<div id="offlinePanel" hidden>
-  <button id="makeInvite">Make guest invite</button>
-  <label>Share code<textarea id="offlineOutput" readOnly rows={2} /></label>
-  <label>Paste code<textarea id="offlineInput" rows={2} /></label>
-  <button id="useCode">Use code</button>
-  <p id="offlineStatus" role="status" />
-</div>
+<div id="offlinePanel" className="pairing-panel" hidden>
+            <p id="pairingRoomCode" className="pairing-room-code" hidden />
+            <div className="offline-actions">
+              <button id="makeInvite">Make guest invite</button>
+              <button id="scanCode">Scan invite QR</button>
+            </div>
+            <video id="pairingCamera" className="pairing-camera" autoPlay playsInline muted hidden />
+            <button id="cancelScan" hidden>Close scanner</button><label id="pairingFileLabel" hidden>Use QR image<input id="pairingFile" type="file" accept="image/*" /></label>
+            <figure id="pairingQr" hidden>
+              <img id="pairingImage" alt="Offline pairing QR code" />
+              <figcaption id="pairingCaption" />
+              <button id="copyInvite" hidden>Copy invite</button>
+            </figure>
+            <div id="guestPaste" hidden>
+              <label>Paste host invite<input id="offlineInput" autoCapitalize="off" spellCheck={false} /></label>
+              <button id="useCode">Use invite</button>
+            </div>
+            <p id="offlineStatus" role="status" />
+          </div>
         <button id="start" className="primary-action" hidden>Start match</button>
       </section>
       <a className="credits" href="/assets/credits.txt">Asset credits</a>
@@ -78,6 +90,8 @@ export default function Game() {
     <div className="orientation-message" role="status"><strong>Rotate your device</strong><span>tanGun plays in landscape.</span></div>
   </main>;
 }
+
+
 
 
 

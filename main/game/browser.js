@@ -1,4 +1,7 @@
-﻿
+﻿import QRCode from 'qrcode';
+import jsQR from 'jsqr';
+import { encodePairing, decodePairing } from './pairing.mjs';
+
 const el=id=>document.getElementById(id);
 const guns={Pistol:[10,12,250,1200,3],Revolver:[25,6,600,1800,13],Shotgun:[50,4,850,2400,16],Rifle:[10,45,125,2000,0]};
 const magazine=Object.fromEntries(Object.entries(guns).map(([name,stats])=>[name,stats[1]]));
@@ -327,65 +330,139 @@ el('createRoom').onclick=async()=>{
   }catch(error){el('directoryStatus').textContent='Automatic discovery unavailable. Use offline pairing below.';}
   finally{el('createRoom').disabled=false;}
 };
-let offlineOffer;
+let offlineOffer, offlineRole, offlineRoomCode, inviteToken, scanTimer;
 const offlineStatus = text => { el('offlineStatus').textContent = text; };
+function showRoomCode(code) {
+  offlineRoomCode=code;
+  el('pairingRoomCode').textContent='Room '+code;
+  el('pairingRoomCode').hidden=false;
+}
 function offlineLobby(role) {
   clearInterval(catalogTimer);
+  offlineRole=role;
   lobbyView('lobby');
   el('offlinePanel').hidden=false;
   el('makeInvite').hidden=role!=='host';
+  el('guestPaste').hidden=role!=='guest';
+  el('scanCode').hidden=role==='host';el('pairingFileLabel').hidden=role==='host';
   if(role==='host'){
     mode='host';selfId='host';players.host=player(profile(),0);
+    showRoomCode(String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000));
     el('lobbyTitle').textContent=el('roomName').value.trim()||'Offline game';
     el('start').hidden=false;roster();
-    roomMessage('Waiting for players.');offlineStatus('Create one invite per guest.');
+    roomMessage('Waiting for players.');offlineStatus('Make an invite for one guest at a time.');
   }else{
     el('lobbyTitle').textContent='Join offline game';
-    roomMessage('Waiting for a host invite.');offlineStatus('Paste the host invite, then share the reply.');
+    roomMessage('Waiting for a host invite.');offlineStatus('Scan the host QR or paste their invite.');
   }
 }
+
+async function showPairingQr(token, caption, canCopy) {
+  el('pairingImage').src=await QRCode.toDataURL(token,{errorCorrectionLevel:'M',scale:7,margin:4});
+  el('pairingCaption').textContent=caption;
+  el('pairingQr').hidden=false;
+  el('copyInvite').hidden=!canCopy;
+}
+function stopScan() {
+  clearInterval(scanTimer);scanTimer=undefined;
+  el('pairingCamera').srcObject=null;el('pairingCamera').hidden=true;el('cancelScan').hidden=true;
+}
+el('cancelScan').onclick=stopScan;
+el('pairingFile').onchange=async event=>{
+  const file=event.target.files?.[0];
+  if(!file)return;
+  event.target.value='';
+  try{
+    const bitmap=await createImageBitmap(file);
+    const canvas=document.createElement('canvas'), context=canvas.getContext('2d',{willReadFrequently:true});
+    const ratio=Math.min(1,1024/Math.max(bitmap.width,bitmap.height));
+    canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    const frame=context.getImageData(0,0,canvas.width,canvas.height);
+    const result=jsQR(frame.data,frame.width,frame.height);
+    if(!result?.data?.startsWith('TG1.'))throw new Error('No invite found');
+    stopScan();await acceptOfflineCode(result.data);
+  }catch{offlineStatus('No tanGun pairing QR was found in that image.');}
+};
+
+el('scanCode').onclick=async()=>{
+  if(scanTimer)return;
+  stopScan();
+  if(!stream)await openCamera();
+  if(!stream){offlineStatus('Camera access is needed to scan a pairing QR.');return;}
+  const video=el('pairingCamera'), canvas=document.createElement('canvas');
+  const context=canvas.getContext('2d',{willReadFrequently:true});
+  video.srcObject=stream;video.hidden=false;el('cancelScan').hidden=false;
+  void video.play().catch(()=>{});
+  offlineStatus(offlineRole==='host'?'Point the camera at the guest reply QR.':'Point the camera at the host invite QR.');
+  scanTimer=setInterval(()=>{
+    if(!video.videoWidth)return;
+    canvas.width=Math.min(640,video.videoWidth);canvas.height=Math.round(canvas.width*video.videoHeight/video.videoWidth);
+    context.drawImage(video,0,0,canvas.width,canvas.height);
+    const frame=context.getImageData(0,0,canvas.width,canvas.height);
+    const result=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'});
+    if(!result?.data?.startsWith('TG1.'))return;
+    stopScan();void acceptOfflineCode(result.data);
+  },160);
+};
+
 el('offlineHost').onclick=()=>offlineLobby('host');
 el('offlineJoin').onclick=()=>offlineLobby('guest');
+el('copyInvite').onclick=async()=>{
+  try{await navigator.clipboard.writeText(inviteToken);offlineStatus('Invite copied. The guest can paste it.');}
+  catch{offlineStatus('Clipboard unavailable. Ask the guest to scan the invite QR.');}
+};
 el('makeInvite').onclick=async()=>{
   if(roomStarted||Object.keys(players).length>=15)return;
+  stopScan();
+  el('makeInvite').disabled=true;
   if(offlineOffer?.channel.readyState!=='open')offlineOffer?.pc.close();
+  el('pairingQr').hidden=true;el('scanCode').hidden=true;el('pairingFileLabel').hidden=true;
   const pc=new RTCPeerConnection({iceServers:[]});
   const peer={pc,channel:pc.createDataChannel('tanGun')};
   offlineOffer=peer;attach(peer,crypto.randomUUID());
   peer.channel.addEventListener('open',()=>{
-    offlineOffer=undefined;el('offlineInput').value='';el('offlineOutput').value='';
-    offlineStatus('Guest connected. Create another invite to add a player.');
+    offlineOffer=undefined;el('pairingQr').hidden=true;el('scanCode').hidden=true;el('pairingFileLabel').hidden=true;
+    offlineStatus('Guest connected. Make another invite to add a player.');
   },{once:true});
   try{
     await pc.setLocalDescription(await pc.createOffer());
-    el('offlineOutput').value=JSON.stringify(await localDescription(pc));
-    offlineStatus('Share the invite, then paste the guest reply.');
+    inviteToken=await encodePairing(await localDescription(pc),offlineRoomCode);
+    await showPairingQr(inviteToken,'Guest scans this invite or pastes its copied code.',true);
+    el('scanCode').textContent='Scan guest reply QR';el('scanCode').hidden=false;el('pairingFileLabel').hidden=false;
+    offlineStatus('After the guest joins, scan their reply QR.');
   }catch{pc.close();offlineStatus('Could not create an invite.');}
+  finally{el('makeInvite').disabled=false;}
 };
-el('useCode').onclick=async()=>{
-  let description;
-  try{description=JSON.parse(el('offlineInput').value);}catch{offlineStatus('Paste the full pairing code.');return;}
-  if(mode==='host'){
-    if(!offlineOffer||description?.type!=='answer'){offlineStatus('Paste the reply to the active guest invite.');return;}
-    try{await offlineOffer.pc.setRemoteDescription(description);offlineStatus('Connecting to guest...');}
-    catch{offlineStatus('That reply could not be used.');}
+el('useCode').onclick=()=>void acceptOfflineCode(el('offlineInput').value);
+
+async function acceptOfflineCode(value){
+  let pairing;
+  try{pairing=await decodePairing(value,offlineRole==='host'?'answer':'offer');}
+  catch{offlineStatus(offlineRole==='host'?'Scan the guest reply QR.':'Scan the host invite or paste the full invite code.');return;}
+  if(offlineRole==='host'){
+    if(!offlineOffer||pairing.room!==offlineRoomCode){offlineStatus('The reply belongs to a different room.');return;}
+    try{await offlineOffer.pc.setRemoteDescription(pairing.description);offlineStatus('Connecting to guest…');}
+    catch{offlineStatus('That reply could not be used. Make a new invite and try again.');}
     return;
   }
-  if(description?.type!=='offer'){offlineStatus('Paste a host invite.');return;}
   guestLink?.pc.close();
   const pc=new RTCPeerConnection({iceServers:[]});
   guestLink={pc};
+  showRoomCode(pairing.room);
   pc.ondatachannel=event=>{
     mode='guest';guestLink.channel=event.channel;attach(guestLink);
     event.channel.addEventListener('open',()=>{el('offlinePanel').hidden=true;roomMessage('Connected to host.');},{once:true});
   };
   try{
-    await pc.setRemoteDescription(description);
+    await pc.setRemoteDescription(pairing.description);
     await pc.setLocalDescription(await pc.createAnswer());
-    el('offlineOutput').value=JSON.stringify(await localDescription(pc));
-    offlineStatus('Share this reply with the host.');
-  }catch{pc.close();offlineStatus('That invite could not be used.');}
-};
+    const reply=await encodePairing(await localDescription(pc),pairing.room);
+    await showPairingQr(reply,'Ask the host to scan this reply QR.',false);
+    el('guestPaste').hidden=true;el('scanCode').hidden=true;el('pairingFileLabel').hidden=true;
+    offlineStatus('Show this reply QR to the host.');
+  }catch{pc.close();offlineStatus('Could not use that invite.');}
+}
 
 let pollingHost=false;
 async function hostPoll(){
@@ -577,6 +654,9 @@ function playMuzzleFlash() { crosshair.classList.remove('muzzle'); void crosshai
 
 matchMedia('(orientation: portrait)').addEventListener('change', event => { if (event.matches) release(); });
 void openCamera();
+
+
+
 
 
 
