@@ -148,10 +148,10 @@ fire=function(){
     const name=weapon(), [,,interval]=guns[name];
     if(reloading||Date.now()-lastShot<interval||!magazine[name]||!selectedTarget)return;
     if(localBlocked()){status('You cannot fire right now.');return;} if(players[selectedTarget] && protectedTeam(players[selfId],players[selectedTarget])){status('Friendly fire is disabled.');return;}
-    magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick');sendAction({type:'shot',weapon:name,target:selectedTarget});return;
+    magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick'); playMuzzleFlash();sendAction({type:'shot',weapon:name,target:selectedTarget});return;
   }
   const name=weapon(), before=magazine[name];practiceFire();
-  if(magazine[name]<before){sound(name);animateWeapon('kick');}
+  if(magazine[name]<before){sound(name);animateWeapon('kick'); playMuzzleFlash();}
 };
 const roomPanel=document.querySelector('.rooms');
 roomPanel.innerHTML='<div class="lobby-tools"><button id="host">Host on this device</button><button id="guest">Join as guest</button><input id="playerName" placeholder="Player name" maxlength="20" aria-label="Player name"><select id="team" aria-label="Team"><option value="">No team</option><option>Green</option><option>Orange</option></select><button id="invite" hidden>Make guest invite</button><button id="pair" hidden>Use pairing text</button><button id="start" hidden>Start match</button><textarea id="pairing" aria-label="Pairing text" placeholder="Paste pairing text here" hidden></textarea></div><p class="muted" id="room" role="status">For LAN testing, open the mockup on each device first. Exchange the invite and reply text for each guest.</p><ul id="roster" class="roster"></ul>';
@@ -340,7 +340,7 @@ fire=function(){
   if(roomStarted&&localBlocked()){status('You cannot fire right now.');return;}
   const target=hitAt(screenAim,liveAvatars());
   if(roomStarted&&target&&protectedTeam(players[selfId],players[target])){status('Friendly fire is disabled.');return;}
-  magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick');
+  magazine[name]--;lastShot=Date.now();draw();sound(name);animateWeapon('kick'); playMuzzleFlash();
   if(!target){status('Miss.');return;}
   if(roomStarted){sendAction({type:'shot',weapon:name,point:{...screenAim}});return;}
   damage(amount);status(hp?name+' hit for '+amount+'.':'Target down. Respawning in 3 seconds.');
@@ -378,9 +378,12 @@ draw=function(){
   art.src='assets/'+name.toLowerCase()+'.svg';
 };
 draw();
-const creditLink=document.createElement('a');creditLink.href='assets/credits.txt';creditLink.textContent='Asset credits';creditLink.className='muted';document.querySelector('main').append(creditLink);
+
 
 
 if(process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator && window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(error=>console.warn('Offline cache:',error));
 
+
+
+function playMuzzleFlash() { const view = el('weaponView'); view.classList.remove('muzzle'); void view.offsetWidth; view.classList.add('muzzle'); }
 
