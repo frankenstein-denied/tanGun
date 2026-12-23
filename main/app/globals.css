@@ -53,3 +53,17 @@ small,.muted{color:#c1d8e3}
 @media(max-height:460px) and (orientation:landscape){.hud-map canvas{width:74px}.arena .weapon-view{left:51%;width:35%;height:73%;bottom:-18%}.arena .status{top:8%;max-width:43%}.utility-controls{top:72px}.arena .panel{top:122px;max-height:calc(100% - 135px)}.controls button{min-height:36px}}
 @media(prefers-reduced-motion:reduce){.arena .weapon-view,.arena .weapon-view::after{animation-duration:1ms}}
 
+.orientation-message{display:none}
+.arena .magazine-readout{position:relative;padding-left:46px}
+.arena .magazine-readout .weapon-view{position:absolute;inset:9px auto auto 8px;width:30px;height:26px;min-width:0;max-width:none;transform:none;filter:none}
+.arena .magazine-readout .weapon-view img{transform:none!important;filter:none!important}
+.arena .magazine-readout .weapon-view.kick,.arena .magazine-readout .weapon-view.loading{animation:none}
+.arena .aim-mark.muzzle{animation:reticle-flash 130ms ease-out}
+@keyframes reticle-flash{35%{color:#ffce83;text-shadow:0 0 10px #ff9839}}
+@media (orientation:portrait){
+  .game-shell .arena{visibility:hidden;pointer-events:none}
+  .orientation-message{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:.65rem;padding:24px;background:radial-gradient(ellipse at center,#1c3442,#0b1219);color:#edfaff}
+  .orientation-message strong{font-size:clamp(24px,7vw,36px)}
+  .orientation-message span{color:#c1d8e3}
+}
+

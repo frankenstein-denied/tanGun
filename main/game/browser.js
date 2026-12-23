@@ -48,12 +48,45 @@ el('primary').onchange=()=>setSlot('primary');el('secondary').onchange=()=>setSl
 el('auto').onclick=()=>{release();auto=!auto;draw();};
 el('frag').onclick=()=>{el('frag').disabled=true;el('frag').textContent='Frag ×0';status('Frag thrown.');setTimeout(()=>{damage(30);status('Frag detonated.');},2000);};
 el('stun').onclick=()=>{el('stun').disabled=true;el('stun').textContent='Stun ×0';status('Stun thrown.');setTimeout(()=>{if(hp)stunnedUntil=Date.now()+4000;draw();status('Stun detonated.');setTimeout(draw,4000);},1000);};
-el('cam').onclick=async()=>{
-  if(stream){stream.getTracks().forEach(track=>track.stop());stream=undefined;el('camera').srcObject=null;el('camera').hidden=true;el('cam').textContent='Enable camera';return;}
-  el('cam').disabled=true;
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});el('camera').srcObject=stream;el('camera').hidden=false;el('cam').textContent='Disable camera';status('Camera active.');}catch{status('Camera unavailable. Check browser permission or continue in practice.');}finally{el('cam').disabled=false;}
+function stopCamera() {
+  stream?.getTracks().forEach(track => track.stop());
+  stream = undefined;
+  el('camera').srcObject = null;
+  el('camera').hidden = true;
+  el('cam').textContent = 'Enable camera';
+}
+
+async function openCamera() {
+  if (el('cam').disabled || stream) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status('Camera requires a secure connection. Practice is available.');
+    return;
+  }
+  el('cam').disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    });
+    el('camera').srcObject = stream;
+    el('camera').hidden = false;
+    el('cam').textContent = 'Disable camera';
+    status('Camera active.');
+  } catch {
+    status('Tap Enable camera to try again, or continue in practice.');
+  } finally {
+    el('cam').disabled = false;
+  }
+}
+
+el('cam').onclick = () => {
+  if (stream) stopCamera();
+  else void openCamera();
 };
-window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
+window.addEventListener('pagehide', stopCamera);
+window.addEventListener('pageshow', event => {
+  if (event.persisted) void openCamera();
+});
 let roomCode='';
 el('host').onclick=()=>{roomCode=String(100000+Math.floor(Math.random()*900000));el('room').textContent='Room '+roomCode+' created for this preview. Enter the code to try joining.';};
 el('join').onclick=()=>{el('room').textContent=roomCode&&el('code').value===roomCode?'Joined preview room '+roomCode+'.':'No matching preview room. Create a room and enter its code.';};
@@ -66,6 +99,7 @@ extras.textContent=`
 document.head.append(extras);
 const arena=document.querySelector('.arena');
 arena.insertAdjacentHTML('beforeend','<div class="weapon-view" id="weaponView" aria-hidden="true"></div><div class="aim-mark" aria-hidden="true">·</div><div id="grenadeMark" class="grenade-mark" hidden></div>');
+document.querySelector('.magazine-readout').prepend(el('weaponView'));
 el('ammo').insertAdjacentHTML('afterend','<div id="rounds" class="rounds" aria-label="Magazine round count"></div>');
 el('frag').insertAdjacentHTML('beforebegin','<button id="throw" hidden>Throw</button><button id="cancelThrow" hidden>Cancel aim</button>');
 const silhouettes={
@@ -385,5 +419,9 @@ if(process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator && wind
 
 
 
-function playMuzzleFlash() { const view = el('weaponView'); view.classList.remove('muzzle'); void view.offsetWidth; view.classList.add('muzzle'); }
+function playMuzzleFlash() { crosshair.classList.remove('muzzle'); void crosshair.offsetWidth; crosshair.classList.add('muzzle'); }
+
+
+matchMedia('(orientation: portrait)').addEventListener('change', event => { if (event.matches) release(); });
+void openCamera();
 

@@ -74,7 +74,12 @@ export default function Game() {
           <p className="muted" id="room" role="status">Loading local room controls…</p>
         </section>
       </section>
+      <div className="orientation-message" role="status">
+        <strong>Rotate your device</strong>
+        <span>tanGun plays in landscape.</span>
+      </div>
     </main>
   );
 }
+
 

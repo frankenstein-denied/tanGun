@@ -4,6 +4,7 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "landscape",
   "background_color": "#10130f",
   "theme_color": "#10130f",
   "icons": [
@@ -14,3 +15,4 @@
     }
   ]
 }
+
