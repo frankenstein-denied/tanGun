@@ -1,0 +1,16 @@
+﻿{
+  "name": "tanGun",
+  "short_name": "tanGun",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10130f",
+  "theme_color": "#10130f",
+  "icons": [
+    {
+      "src": "app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

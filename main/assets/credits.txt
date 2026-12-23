@@ -1,0 +1,7 @@
+﻿Weapon and grenade icons from https://game-icons.net/ under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Pistol Gun by John Colburn, Shotgun by sbed, Revolver by Delapouite, Grenade and Flash Grenade by Lorc. Source artwork displayed with CSS transforms.
+Rifle icon source is listed in rifle-source.txt.
+Gunshot Sounds by Tabasco (CC0), https://opengameart.org/content/gunshot-sounds
+Explosion by TinyWorlds (CC0), https://opengameart.org/content/explosion-0
+The stun grenade uses the explosion sample with faster playback. The revolver uses a pitched rifle sample as a placeholder.
+
